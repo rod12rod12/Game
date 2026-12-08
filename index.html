@@ -1,132 +1,245 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <title>Подземелье Забытых Кодов</title>
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Подземелье Забытых Кодов</title>
+<style>
+    body {
+        background-color: #120b1c;
+        color: #e0e0ff;
+        font-family: monospace;
+        padding: 15px;
+        margin: 0;
+        line-height: 1.4;
+    }
+    #game-box {
+        max-width: 600px;
+        margin: 0 auto;
+        background-color: #1a1128;
+        padding: 20px;
+        border-radius: 10px;
+        border: 1px solid #ff007f;
+        box-shadow: 0 0 15px rgba(255, 0, 127, 0.3);
+    }
+    #output {
+        white-space: pre-wrap;
+        margin-bottom: 20px;
+        min-height: 300px;
+        font-size: 16px;
+    }
+    .input-area {
+        display: flex;
+        gap: 10px;
+    }
+    input {
+        flex-grow: 1;
+        background-color: #2a1b42;
+        color: #00ffff;
+        border: 1px solid #ff007f;
+        padding: 10px;
+        font-family: monospace;
+        font-size: 16px;
+        border-radius: 5px;
+        outline: none;
+    }
+    button {
+        background-color: #ff007f;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        font-family: monospace;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        border-radius: 5px;
+    }
+    button:active { background-color: #cc0066; }
+    .pink { color: #ff007f; font-weight: bold; }
+    .green { color: #00ff88; }
+    .red { color: #ff4444; }
+    .yellow { color: #ffcc00; }
+    .blue { color: #00ffff; }
+</style>
 </head>
-<body style="background-color: #120b1c; color: #e0e0ff; font-family: monospace; white-space: pre-wrap; padding: 20px; line-height: 1.5;">
-  <div id="loading" style="color: #ff007f; font-size: 20px; font-weight: bold; margin-bottom: 20px;">
-    Загрузка Python... Подожди 10 секунд.
-  </div>
-  <div id="output"></div>
+<body>
+
+<div id="game-box">
+    <div id="output"></div>
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="Введи текст..." autocomplete="off">
+        <button onclick="handleInput()">Отправить</button>
+    </div>
+</div>
+
 <script>
-  async function main() {
-    let pyodide = await loadPyodide({
-      stdout: (text) => {
-        document.getElementById('output').innerText += text + "\n";
-      },
-      stderr: (text) => {
-        document.getElementById('output').innerText += text + "\n";
-      }
-    });
-    document.getElementById('loading').style.display = 'none';
-    
-    await pyodide.runPythonAsync(`
-import random
-import time
-import sys
+    const output = document.getElementById('output');
+    const inputField = document.getElementById('userInput');
+    let currentState = 'name';
+    let playerName = "";
+    let room = 0;
+    let attempts = 0;
+    let target = 0;
 
-# --- ЦВЕТА ---
-C_RESET = "\\033[0m"
-C_RED = "\\033[91m"
-C_GREEN = "\\033[92m"
-C_YELLOW = "\\033[93m"
-C_BLUE = "\\033[94m"
-C_CYAN = "\\033[96m"
-C_PURPLE = "\\033[95m"
+    const riddles = {
+        1: { text: "«Мой код — двузначное число от 1 до 20. Делится на 3. И он больше 10».", answers: [12, 15, 18] },
+        2: { text: "«Мой код — четное число от 10 до 30. Сумма его цифр равна 3. И оно больше 20».", answers: [30] },
+        3: { text: "«Мой код — количество минут в 3.5 часах, деленное на 7».", answers: [30] },
+        4: { text: "«Я — число. Если меня умножить на 4, а потом вычесть 10, получится 50».", answers: [15] },
+        5: { text: "«Мой код — нечетное число от 30 до 50. Делится на 5. Сумма цифр 9».", answers: [45] },
+        6: { text: "«Введи год, когда человек впервые ступил на Луну».", answers: [1969] },
+        7: { text: "«Число от 1 до 100. Нечетное, не делится на 3 и 5. Сумма цифр 11. Простое. Больше 50».", answers: [83], attempts: 4 }
+    };
 
-def slow_print(text, delay=0.02):
-    for char in text:
-        sys.stdout.write(char)
-        sys.stdout.flush()
-        time.sleep(delay)
-    print()
+    function print(text, className = "") {
+        const span = document.createElement('span');
+        if (className) span.className = className;
+        span.innerHTML = text + "<br>";
+        output.appendChild(span);
+        window.scrollTo(0, document.body.scrollHeight);
+    }
 
-def play_room(room_num, riddle_text, target, attempts=3):
-    print(C_YELLOW + "\\n--- КОМНАТА " + str(room_num) + " ---" + C_RESET)
-    slow_print(riddle_text)
-
-    while attempts > 0:
-        try:
-            guess_str = input(C_BLUE + "\\nВведи код (" + str(attempts) + " попытки): " + C_RESET).strip().lower()
+    function typeText(text, className = "") {
+        return new Promise(resolve => {
+            let i = 0;
+            const span = document.createElement('span');
+            if (className) span.className = className;
+            output.appendChild(span);
             
-            if guess_str == "help":
-                print(C_PURPLE + "💡 Подсказка: правильный код больше 50." + C_RESET)
-                continue
-                
-            guess = int(guess_str)
-        except ValueError:
-            print(C_RED + "Это не число! Замок не понимает." + C_RESET)
-            continue
+            const interval = setInterval(() => {
+                span.innerHTML += text[i];
+                i++;
+                window.scrollTo(0, document.body.scrollHeight);
+                if (i >= text.length) {
+                    clearInterval(interval);
+                    span.innerHTML += "<br>";
+                    resolve();
+                }
+            }, 20);
+        });
+    }
 
-        if guess == target:
-            print(C_GREEN + "🔓 ЩЕЛЧОК! Замок открыт." + C_RESET)
-            return True
-        elif guess < target:
-            print(C_RED + "❌ Слишком мало!" + C_RESET)
-        else:
-            print(C_RED + "❌ Слишком много!" + C_RESET)
+    async function startGame() {
+        print("=================================", "pink");
+        print("  ПОДЗЕМЕЛЬЕ ЗАБЫТЫХ КОДОВ", "pink");
+        print("=================================", "pink");
+        await typeText("Много веков назад здесь жили Великие Программисты...");
+        await typeText("Они создали идеальный код, но что-то пошло не так...");
+        await typeText("Подземелье закрылось. А все двери запечатали кодовыми замками.");
+        await typeText("\nКак тебя зовут, странник?", "yellow");
+        inputField.focus();
+    }
+
+    async function nextRoom() {
+        room++;
+        if (room > 7) { showEnding(); return; }
         
-        attempts -= 1
+        const data = riddles[room];
+        target = data.answers[Math.floor(Math.random() * data.answers.length)];
+        attempts = data.attempts || 3;
+        
+        output.innerHTML = ""; // очищаем экран
+        print(`--- КОМНАТА ${room} ---`, "yellow");
+        await typeText(data.text);
+        currentState = 'guess';
+        print(`\nВведи код (попыток: ${attempts}):`, "blue");
+    }
 
-    print(C_RED + "\\n💀 Попытки кончились." + C_RESET)
-    return False
+    async function startEcho() {
+        await typeText("\nПопытки кончились. Замок заблокирован.", "red");
+        await typeText("Ты слышишь странный шёпот из темноты...");
+        await typeText("«Это твой голос из прошлого. Я знаю ответ.»");
+        currentState = 'echo';
+        print("\nПоследний шанс. Введи код:", "yellow");
+    }
 
-def main():
-    print(C_CYAN + "=================================" + C_RESET)
-    print(C_CYAN + "  ПОДЗЕМЕЛЬЕ ЗАБЫТЫХ КОДОВ" + C_RESET)
-    print(C_CYAN + "=================================" + C_RESET)
-    
-    player_name = input(C_PURPLE + "Как тебя зовут, странник? " + C_RESET).strip()
-    if not player_name: player_name = "Безымянный"
+    async function handleInput() {
+        const val = inputField.value.trim();
+        if (!val) return;
+        inputField.value = "";
+        
+        if (currentState === 'name') {
+            playerName = val;
+            print(`> ${val}`, "blue");
+            if (playerName.toLowerCase() === 'admin') {
+                playerName = "Создатель";
+                print("\n[РЕЖИМ РАЗРАБОТЧИКА]", "green");
+                showEnding();
+                return;
+            }
+            print(`\nЧто ж, ${playerName}... Слушай внимательно.`, "green");
+            print("Здесь 7 комнат. В каждой — замок.");
+            currentState = 'loading';
+            setTimeout(nextRoom, 1000);
+        } 
+        else if (currentState === 'guess') {
+            print(`> ${val}`, "blue");
+            if (val.toLowerCase() === 'help') {
+                print("Подсказка: код " + (target > 50 ? "больше" : "меньше") + " 50.", "yellow");
+                print(`Введи код (попыток: ${attempts}):`, "blue");
+                return;
+            }
+            
+            const guess = parseInt(val);
+            if (isNaN(guess)) {
+                print("Это не число!", "red");
+                print(`Введи код (попыток: ${attempts}):`, "blue");
+                return;
+            }
 
-    slow_print("Много веков назад здесь жили Великие Программисты.")
-    slow_print("Они создали идеальный код, но что-то пошло не так.")
-    
-    # 1
-    text1 = "На стене: «Мой код — двузначное число от 1 до 20. Делится на 3. И больше 10»."
-    if not play_room(1, text1, random.choice([12, 15, 18])): return
-    slow_print("\\n🚪 Ты проходишь дальше...")
+            if (guess === target) {
+                print("ЩЕЛЧОК! Замок открыт.", "green");
+                currentState = 'loading';
+                setTimeout(nextRoom, 1500);
+            } else {
+                attempts--;
+                if (guess < target) print("Слишком мало!", "red");
+                else print("Слишком много!", "red");
+                
+                if (attempts <= 0) {
+                    currentState = 'loading';
+                    startEcho();
+                } else {
+                    print(`Введи код (попыток: ${attempts}):`, "blue");
+                }
+            }
+        }
+        else if (currentState === 'echo') {
+            print(`> ${val}`, "blue");
+            if (parseInt(val) === target) {
+                print("ЭХО ПРОШЛОГО ПОМОГЛО! Замок открылся.", "green");
+                currentState = 'loading';
+                setTimeout(nextRoom, 1500);
+            } else {
+                print(`Голос замолчал. Правильный код был: ${target}.`, "red");
+                print("Ты остался в подземелье навсегда...", "red");
+                currentState = 'gameover';
+            }
+        }
+    }
 
-    # 2
-    text2 = "«Четное число от 10 до 30. Сумма цифр 3. Больше 20»."
-    if not play_room(2, text2, 30): return
-    slow_print("\\n🚪 Ты в третьей комнате...")
+    async function showEnding() {
+        output.innerHTML = "";
+        print("=================================", "green");
+        await typeText(`Последняя дверь падает. Ты, ${playerName}, выходишь на свет.`);
+        await typeText("Ты прошел все 7 комнат.");
+        await typeText("Теперь твое имя будут шептать в легендах.", "green");
+        print("=================================", "green");
+        print("\n--- ТИТРЫ ---", "pink");
+        await typeText("Разработка: Ты");
+        await typeText("Загадки: Великие Программисты");
+        await typeText("Тестирование: Эхо прошлого");
+        print("\nСпасибо за игру!", "green");
+        currentState = 'gameover';
+    }
 
-    # 3
-    text3 = "«Количество минут в 3.5 часах, деленное на 7»."
-    if not play_room(3, text3, 30): return
-    slow_print("\\n🚪 Четвертая комната...")
+    // Обработка нажатия Enter
+    inputField.addEventListener("keypress", function(event) {
+        if (event.key === "Enter") handleInput();
+    });
 
-    # 4
-    text4 = "«Если меня умножить на 4, а потом вычесть 10, получится 50»."
-    if not play_room(4, text4, 15): return
-    slow_print("\\n🚪 Пятая комната...")
-
-    # 5
-    text5 = "«Нечетное от 30 до 50. Делится на 5. Сумма цифр 9»."
-    if not play_room(5, text5, 45): return
-    slow_print("\\n🚪 Шестая комната...")
-
-    # 6
-    text6 = "«Год, когда человек впервые ступил на Луну»."
-    if not play_room(6, text6, 1969): return
-    slow_print("\\n🚪 Седьмая комната...")
-
-    # 7
-    text7 = "«Число от 1 до 100. Нечетное, не делится на 3 и 5. Сумма цифр 11. Простое. Больше 50»."
-    if not play_room(7, text7, 83, attempts=4): return
-
-    print(C_GREEN + "\\n=================================" + C_RESET)
-    slow_print("Последняя дверь падает. Ты, " + player_name + ", выходишь на свет.")
-    slow_print("Теперь ты легенда. 🏆")
-    print(C_GREEN + "=================================" + C_RESET)
-
-main()
-    `);
-  }
-  main();
+    // Старт игры
+    startGame();
 </script>
 </body>
 </html>
