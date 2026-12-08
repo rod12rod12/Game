@@ -1,0 +1,292 @@
+<script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+<script>
+  async function main() {
+    let pyodide = await loadPyodide();
+    await pyodide.runPythonAsync(`
+    import tkinter as tk
+import random
+
+# --- НАСТРОЙКИ ЦВЕТОВ (Неон) ---
+BG = "#120b1c"
+FG = "#e0e0ff"
+ACCENT = "#ff007f"
+GREEN = "#00ff88"
+RED = "#ff4444"
+YELLOW = "#ffcc00"
+
+class DungeonGame:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Подземелье Забытых Кодов")
+        self.root.geometry("420x700")
+        self.root.configure(bg=BG)
+        
+        self.room = 0
+        self.player_name = ""
+        self.attempts = 3
+        self.target = 0
+        self.state = "" # Изначально пусто
+        
+        # Очередь для текста
+        self.print_queue = []
+        self.is_printing = False
+
+        # --- ТЕКСТОВОЕ ПОЛЕ ---
+        self.text_area = tk.Text(root, bg=BG, fg=FG, font=("Arial", 12), 
+                                 wrap="word", borderwidth=0, highlightthickness=0)
+        self.text_area.pack(padx=15, pady=15, fill="both", expand=True)
+        self.text_area.config(state="disabled")
+        
+        # --- ПОЛЕ ВВОДА ---
+        self.entry = tk.Entry(root, bg="#2a1b42", fg="#00ffff", 
+                              font=("Arial", 14), borderwidth=0)
+        self.entry.pack(padx=15, pady=5, fill="x")
+        self.entry.bind("<Return>", self.process_input)
+        
+        # --- КНОПКА ---
+        self.btn = tk.Button(root, text="Отправить", bg=ACCENT, fg="white",
+                             font=("Arial", 12, "bold"), borderwidth=0,
+                             command=self.process_input)
+        self.btn.pack(padx=15, pady=10, fill="x")
+        self.btn.config(state="disabled")
+
+        self.start_intro()
+
+    def add_to_queue(self, text, color=FG, delay=30):
+        self.print_queue.append({"text": text, "color": color, "delay": delay})
+        if not self.is_printing:
+            self.process_queue()
+
+    def process_queue(self):
+        if not self.print_queue:
+            self.is_printing = False
+            return
+
+        self.is_printing = True
+        item = self.print_queue.pop(0)
+        text = item["text"]
+        color = item["color"]
+        delay = item["delay"]
+
+        self.text_area.config(state="normal")
+        tag = f"color_{color.replace('#', '')}"
+        self.text_area.tag_configure(tag, foreground=color)
+        
+        self.text_area.insert("end", "\n")
+        
+        def add_char(index):
+            if index < len(text):
+                self.text_area.insert("end", text[index], tag)
+                self.text_area.see("end")
+                self.root.after(delay, lambda: add_char(index + 1))
+            else:
+                self.text_area.see("end")
+                self.root.after(100, self.process_queue)
+        
+        add_char(0)
+
+    def start_intro(self):
+        self.text_area.config(state="normal")
+        self.text_area.delete("1.0", "end")
+        self.text_area.config(state="disabled")
+        
+        self.add_to_queue("=" * 30, ACCENT, 10)
+        self.add_to_queue("  ПОДЗЕМЕЛЬЕ ЗАБЫТЫХ КОДОВ", ACCENT, 20)
+        self.add_to_queue("=" * 30, ACCENT, 10)
+        
+        self.add_to_queue("Много веков назад здесь жили Великие Программисты.", FG, 20)
+        self.add_to_queue("Они создали идеальный код, но что-то пошло не так.", FG, 20)
+        self.add_to_queue("Подземелье закрылось. А все двери запечатали замками.", FG, 20)
+        
+        self.add_to_queue("\nКак тебя зовут, странник?", YELLOW, 30)
+        self.root.after(4000, self.enable_name_input)
+
+    def enable_name_input(self):
+        if self.is_printing:
+            self.root.after(500, self.enable_name_input)
+            return
+        self.entry.focus()
+        self.btn.config(state="normal")
+        self.state = "name"
+
+    def process_input(self, event=None):
+        if self.is_printing: return
+
+        val = self.entry.get().strip()
+        self.entry.delete(0, "end")
+        if not val: return
+        
+        if self.state == "name":
+            self.btn.config(state="disabled")
+            
+            # --- ЧИТ-КОД ---
+            if val.lower() == "admin":
+                self.player_name = "Создатель"
+                self.add_to_queue("\n[РЕЖИМ РАЗРАБОТЧИКА]", GREEN, 10)
+                self.root.after(1000, self.show_ending)
+                return
+
+            self.player_name = val
+            self.add_to_queue(f"\nЧто ж, {self.player_name}... Слушай внимательно.", GREEN, 30)
+            self.add_to_queue("Здесь 7 комнат. В каждой — замок.", YELLOW, 20)
+            self.add_to_queue("У тебя по 3 попытки.", YELLOW, 20)
+            self.root.after(3000, self.start_room_1)
+            
+        elif self.state == "guess":
+            self.check_guess(val)
+            
+        elif self.state == "echo":
+            self.check_echo(val)
+
+    def start_room_1(self):
+        self.room = 1
+        self.attempts = 3
+        self.target = random.choice([12, 15, 18])
+        self.text_area.config(state="normal")
+        self.text_area.delete("1.0", "end")
+        self.text_area.config(state="disabled")
+        
+        self.add_to_queue(f"--- КОМНАТА 1 ---", YELLOW, 20)
+        self.add_to_queue("На стене выцарапано: «Мой код — двузначное число от 1 до 20.", FG, 20)
+        self.add_to_queue("Он делится на 3 без остатка. И он больше 10».", FG, 20)
+        self.root.after(2000, self.enable_guess)
+
+    def enable_guess(self):
+        if self.is_printing:
+            self.root.after(500, self.enable_guess)
+            return
+        self.state = "guess"
+        self.btn.config(state="normal")
+        self.entry.focus()
+
+    def check_guess(self, val):
+        self.btn.config(state="disabled") # Блокируем кнопку на время проверки
+        
+        if val.lower() == "help":
+            self.add_to_queue(f"Подсказка: код {'больше' if self.target > 50 else 'меньше'} 50.", YELLOW, 30)
+            self.root.after(1500, lambda: self.btn.config(state="normal"))
+            return
+            
+        try:
+            guess = int(val)
+        except ValueError:
+            self.add_to_queue("Это не число! Замок не понимает.", RED, 20)
+            self.root.after(1000, lambda: self.btn.config(state="normal"))
+            return
+
+        if guess == self.target:
+            self.add_to_queue("ЩЕЛЧОК! Замок открыт.", GREEN, 30)
+            self.root.after(1500, self.next_room)
+        elif guess < self.target:
+            self.attempts -= 1
+            self.add_to_queue(f"Слишком мало! Осталось попыток: {self.attempts}", RED, 20)
+            if self.attempts <= 0: 
+                self.start_echo()
+            else: 
+                self.root.after(1000, lambda: self.btn.config(state="normal"))
+        else:
+            self.attempts -= 1
+            self.add_to_queue(f"Слишком много! Осталось попыток: {self.attempts}", RED, 20)
+            if self.attempts <= 0: 
+                self.start_echo()
+            else: 
+                self.root.after(1000, lambda: self.btn.config(state="normal"))
+
+    def start_echo(self):
+        self.add_to_queue("\nПопытки кончились. Замок заблокирован.", RED, 20)
+        self.add_to_queue("Ты слышишь странный шёпот из темноты...", FG, 20)
+        self.add_to_queue("«Это твой голос из прошлого. Я знаю ответ.»", FG, 20)
+        self.add_to_queue("Последний шанс. Введи код:", YELLOW, 30)
+        self.root.after(4000, self.enable_echo)
+        
+    def enable_echo(self):
+        if self.is_printing:
+            self.root.after(500, self.enable_echo)
+            return
+        self.state = "echo"
+        self.btn.config(state="normal")
+        self.entry.focus()
+
+    def check_echo(self, val):
+        self.btn.config(state="disabled")
+        if val.isdigit() and int(val) == self.target:
+            self.add_to_queue("\nЭХО ПРОШЛОГО ПОМОГЛО! Замок открылся.", GREEN, 30)
+            self.root.after(1500, self.next_room)
+        else:
+            self.add_to_queue(f"\nГолос замолчал. Правильный код был: {self.target}.", RED, 30)
+            self.root.after(2000, self.game_over)
+
+    def game_over(self):
+        self.text_area.config(state="normal")
+        self.text_area.delete("1.0", "end")
+        self.text_area.config(state="disabled")
+        self.add_to_queue("=" * 30, RED, 10)
+        self.add_to_queue(f"Ты остался в подземелье навсегда, {self.player_name}...", RED, 30)
+        self.add_to_queue("=" * 30, RED, 10)
+
+    def next_room(self):
+        self.room += 1
+        self.text_area.config(state="normal")
+        self.text_area.delete("1.0", "end")
+        self.text_area.config(state="disabled")
+        
+        if self.room == 2:
+            self.attempts = 3; self.target = 30
+            self.add_to_queue("--- КОМНАТА 2 ---", YELLOW, 20)
+            self.add_to_queue("«Мой код — четное число от 10 до 30.", FG, 20)
+            self.add_to_queue("Сумма цифр равна 3. И оно больше 20».", FG, 20)
+        elif self.room == 3:
+            self.attempts = 3; self.target = 30
+            self.add_to_queue("--- КОМНАТА 3 ---", YELLOW, 20)
+            self.add_to_queue("Часы показывают 15:00. «Мой код — количество минут", FG, 20)
+            self.add_to_queue("в 3.5 часах, деленное на 7».", FG, 20)
+        elif self.room == 4:
+            self.attempts = 3; self.target = 15
+            self.add_to_queue("--- КОМНАТА 4 ---", YELLOW, 20)
+            self.add_to_queue("Записка: «Я — число. Если меня умножить на 4,", FG, 20)
+            self.add_to_queue("а потом вычесть 10, получится 50».", FG, 20)
+        elif self.room == 5:
+            self.attempts = 3; self.target = 45
+            self.add_to_queue("--- КОМНАТА 5 ---", YELLOW, 20)
+            self.add_to_queue("Голос шепчет: «Мой код — нечетное число от 30 до 50.", FG, 20)
+            self.add_to_queue("Делится на 5. Сумма цифр = 9».", FG, 20)
+        elif self.room == 6:
+            self.attempts = 3; self.target = 1969
+            self.add_to_queue("--- КОМНАТА 6 ---", YELLOW, 20)
+            self.add_to_queue("Табличка: «Введи год, когда человек впервые ступил на Луну».", FG, 20)
+        elif self.room == 7:
+            self.attempts = 4; self.target = 83
+            self.add_to_queue("--- КОМНАТА 7 (ФИНАЛ) ---", YELLOW, 20)
+            self.add_to_queue("Финальный замок: «Число от 1 до 100. Нечетное,", FG, 20)
+            self.add_to_queue("не делится на 3 и 5. Сумма цифр 11.", FG, 20)
+            self.add_to_queue("Простое. Больше 50».", FG, 20)
+        else:
+            self.show_ending()
+            return
+            
+        self.root.after(2000, self.enable_guess)
+
+    def show_ending(self):
+        self.text_area.config(state="normal")
+        self.text_area.delete("1.0", "end")
+        self.text_area.config(state="disabled")
+        
+        self.add_to_queue("=" * 30, GREEN, 10)
+        self.add_to_queue(f"Последняя дверь падает. Ты, {self.player_name}, выходишь на свет.", FG, 20)
+        self.add_to_queue("Ты прошел все 7 комнат.", FG, 20)
+        self.add_to_queue("Теперь твое имя будут шептать в легендах.", GREEN, 20)
+        self.add_to_queue("=" * 30, GREEN, 10)
+        self.add_to_queue("\n--- ТИТРЫ ---", ACCENT, 20)
+        self.add_to_queue("Разработка: Ты", FG, 20)
+        self.add_to_queue("Загадки: Великие Программисты", FG, 20)
+        self.add_to_queue("Тестирование: Эхо прошлого", FG, 20)
+        self.add_to_queue("\nСпасибо за игру!", GREEN, 20)
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = DungeonGame(root)
+    root.mainloop()
+        `);
+  }
+  main();
+</script>
